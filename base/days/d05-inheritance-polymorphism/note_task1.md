@@ -340,10 +340,10 @@ public:
 };
 ```
 
-用 `-Woverloaded-virtual` 编译（注意它**不在** `-Wall` 里，要显式加）：
+用 `-Wall` 编译即可触发（GCC 13 的 `-Wall` **包含** `-Woverloaded-virtual`；实测 `-Wextra` 单独不开，什么都不加则静默通过）：
 
 ```bash
-g++ -std=c++20 -Wall -Wextra -Woverloaded-virtual -c virtual_hiding.cpp
+g++ -std=c++20 -Wall -Wextra -c virtual_hiding.cpp
 ```
 
 实际警告：
@@ -362,7 +362,7 @@ virtual_hiding.cpp:10:10: note:   by ‘void Derived::foo(double)’
 | ------- | -------------------------------- | ---------------------- |
 | 触发条件    | 派生类出现同名函数                        | 基类函数 `virtual`，派生类签名一致 |
 | 影响范围    | 基类所有同名重载都不可见                     | 只替换对应的那个虚函数            |
-| 编译器检查   | 默认不报错；`-Woverloaded-virtual` 可提示 | 写 `override` 后签名不符直接报错 |
+| 编译器检查   | 不是错误；GCC 13 的 `-Wall` 会给出 `-Woverloaded-virtual` 警告 | 写 `override` 后签名不符直接报错 |
 | 恢复 / 合并 | `using Base::foo;`               | 不需要                    |
 
 > **记忆点：** 同名不等于重写：隐藏看“名字和所在作用域”，重写看“virtual + 签名一致”；漏写 `override` 时，写错的签名会静默退化成隐藏。
@@ -388,7 +388,7 @@ virtual_hiding.cpp:10:10: note:   by ‘void Derived::foo(double)’
 5. **以为 `class D : B` 默认是 public 继承**：不是，默认 private；`struct` 才是默认 public。
 6. **以为派生类同名函数会和基类构成重载**：会隐藏基类整个同名重载集，必须 `using Base::foo;`。
 7. **以为参数不同也算重写**：参数不同只是隐藏；重写要求签名一致，最好写 `override` 让编译器检查。
-8. **以为 `-Wall` 会提示虚函数被隐藏**：不会；需要显式加 `-Woverloaded-virtual`。
+8. **以为不加 `-Wall` 也会提示虚函数被隐藏**：不会静默通过；GCC 13 的 `-Wall` 已包含 `-Woverloaded-virtual`，但裸编译不会提示。
 9. **在派生类析构函数里调用非虚的基类函数**：本身安全，但不要误以为会派发到派生类版本；析构阶段的动态类型问题在任务 2.5 专门实验。
 
 ## 9. 待复习
@@ -399,4 +399,4 @@ virtual_hiding.cpp:10:10: note:   by ‘void Derived::foo(double)’
 - `class` 和 `struct` 的默认继承方式分别是什么？
 - 派生类声明同名函数后，基类的其他重载还能被调用吗？怎么恢复？
 - 名称隐藏和重写分别需要什么条件？漏写 `override` 的危险在哪里？
-- `-Woverloaded-virtual` 为什么默认不开？它提示的是隐藏还是重写失败？
+- `-Wall` 和 `-Woverloaded-virtual` 是什么关系？它提示的是隐藏还是重写失败？
