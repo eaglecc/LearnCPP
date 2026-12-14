@@ -1,7 +1,7 @@
 # D13 任务 3：非阻塞 IO 与 epoll
 
 > 环境：WSL2 Ubuntu 24.04，g++ 13.3.0。
-> 代码目录：[code/](code/)，源码 [nonblocking_demo.cpp](code/nonblocking_demo.cpp)、[epoll_basic.cpp](code/epoll_basic.cpp)、[epoll_lt_et.cpp](code/epoll_lt_et.cpp)。
+> 代码目录：[code/](code/)，源码 [nonblocking_demo.cpp](code/nonblocking_demo.cpp)、[select_echo_server.cpp](code/select_echo_server.cpp)、[epoll_basic.cpp](code/epoll_basic.cpp)、[epoll_lt_et.cpp](code/epoll_lt_et.cpp)。
 > 本笔记覆盖任务 3.1（非阻塞 fd）、3.2（select/poll/epoll 对比）、3.3（epoll 骨架）、3.4（LT/ET）；标“实测”的内容均来自本机编译和运行。
 
 ## 0. 速查
@@ -63,6 +63,20 @@ int select(int nfds, fd_set* readfds, fd_set* writefds,
 实测思路：`select` 适合“fd 很少、且需要跨平台”的场景，不适合上万连接。
 
 > **记忆点：** `select` 的三件麻烦事：1024 限制、每次重建集合、每次全量扫描；它返回的是“就绪总数 + 被改写的位图”，不是就绪 fd 列表。
+
+#### select 实测：单线程 echo server
+
+`code/select_echo_server.cpp` 用 `select` 同时管理 listen fd 和多个客户端连接：
+
+- 每轮循环先 `FD_ZERO` 再重建 `read_set` / `write_set`，不能复用上一轮被改写的结果；
+- `nfds = max_fd + 1`；`accept4` 拿到的 fd 若 `>= FD_SETSIZE` 直接关闭，避免 `FD_SET` 越界；
+- listen fd 和连接 fd 都是非阻塞：`accept` 循环到 `EAGAIN`；`send` 遇到 `EAGAIN` 时把剩余数据留在 `out` 缓冲，下一轮再注册写集合。
+
+实测（本机）：3 个客户端并发回显正常；单连接发送 100000 字节全部原样返回；日志显示每次 `recv` 读出 4096 字节，对端关闭时 `recv` 返回 0。
+
+另一个实测细节：`printf 'hello\n' | nc 127.0.0.1 9000` 会一直挂着（3 秒后被 `timeout` 杀掉），因为 nc 发送完不关闭写端；加 `-N` 让 nc 在 stdin EOF 后关闭 socket，服务端才能收到 EOF 并关闭连接。
+
+> **记忆点：** `select` 示例的必备动作：每轮重建集合、`nfds = max_fd + 1`、`fd >= FD_SETSIZE` 拒绝、非阻塞下 `accept`/`recv` 循环到 `EAGAIN`；没发完的数据留缓冲，下一轮放进写集合。测试用 `nc -N`，否则 nc 不关闭写端，服务端等不到 EOF。
 
 ### 2.2 `poll`
 
